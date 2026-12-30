@@ -62,6 +62,12 @@ jobs:
 
             Escribe el diagnóstico en español. Si falta información, no inventes:
             anótalo en las preguntas abiertas.
+
+            Tu diagnóstico se publica como comentario del issue, así que el texto de
+            cada campo debe estar en Markdown compatible con GitHub (GitHub Flavored
+            Markdown): usa `código en línea` para archivos, funciones y variables, y
+            bloques de código con su lenguaje para fragmentos. No añadas encabezados
+            ni viñetas al inicio de cada texto: el comentario ya los incluye.
           claude_args: |
             --max-turns 30
             --allowedTools "Read,Grep,Glob"
