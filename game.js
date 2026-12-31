@@ -41,7 +41,25 @@ const overlay = document.getElementById('overlay');
 const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
 const restartBtn = document.getElementById('restart-btn');
+const pauseMenu = document.getElementById('pause-menu');
+const resumeBtn = document.getElementById('resume-btn');
+const pmRestartBtn = document.getElementById('pm-restart-btn');
+const toggleControlsBtn = document.getElementById('toggle-controls-btn');
+const pmControls = document.getElementById('pm-controls');
+const startLevelSelect = document.getElementById('start-level-select');
 
+const START_LEVEL_KEY = 'tetris-start-level';
+const MIN_START_LEVEL = 1;
+const MAX_START_LEVEL = 10;
+
+function loadStartLevel() {
+  const raw = localStorage.getItem(START_LEVEL_KEY);
+  const n = parseInt(raw, 10);
+  if (Number.isFinite(n) && n >= MIN_START_LEVEL && n <= MAX_START_LEVEL) return n;
+  return 1;
+}
+
+let startLevel = loadStartLevel();
 let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId;
 
 function createBoard() {
@@ -108,7 +126,8 @@ function clearLines() {
   if (cleared) {
     lines += cleared;
     score += (LINE_SCORES[cleared] || 0) * level;
-    level = Math.floor(lines / 10) + 1;
+    // progression is relative to the chosen start level so the Lines HUD stays truthful
+    level = startLevel + Math.floor(lines / 10);
     dropInterval = Math.max(100, 1000 - (level - 1) * 90);
     updateHUD();
   }
@@ -228,17 +247,31 @@ function endGame() {
   overlay.classList.remove('hidden');
 }
 
+function openPauseMenu() {
+  cancelAnimationFrame(animId);
+  pauseMenu.classList.remove('hidden');
+}
+
+function closePauseMenu() {
+  pauseMenu.classList.add('hidden');
+  // collapse the controls panel so it starts hidden next time the menu opens
+  pmControls.classList.add('hidden');
+  toggleControlsBtn.setAttribute('aria-expanded', 'false');
+  // drop focus from any menu control so Space/Enter won't re-trigger a click during gameplay
+  if (pauseMenu.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
+    document.activeElement.blur();
+  }
+}
+
 function togglePause() {
   if (gameOver) return;
   paused = !paused;
   if (!paused) {
+    closePauseMenu();
     lastTime = performance.now();
-    loop(lastTime);
+    animId = requestAnimationFrame(loop);
   } else {
-    cancelAnimationFrame(animId);
-    overlayTitle.textContent = 'PAUSA';
-    overlayScore.textContent = '';
-    overlay.classList.remove('hidden');
+    openPauseMenu();
   }
 }
 
@@ -263,22 +296,31 @@ function init() {
   board = createBoard();
   score = 0;
   lines = 0;
-  level = 1;
+  level = startLevel;
   paused = false;
   gameOver = false;
-  dropInterval = 1000;
+  dropInterval = Math.max(100, 1000 - (level - 1) * 90);
   dropAccum = 0;
   lastTime = performance.now();
   next = randomPiece();
   spawn();
   updateHUD();
   overlay.classList.add('hidden');
+  closePauseMenu();
   cancelAnimationFrame(animId);
   animId = requestAnimationFrame(loop);
 }
 
 document.addEventListener('keydown', e => {
-  if (e.code === 'KeyP') { togglePause(); return; }
+  if (e.code === 'KeyP' || e.code === 'Escape') {
+    // only intercept the key when togglePause will actually act, so Escape stays usable elsewhere on game over
+    if (!gameOver) {
+      e.preventDefault();
+      togglePause();
+    }
+    return;
+  }
+  // block all game inputs while the pause menu is open or after game over
   if (paused || gameOver) return;
   switch (e.code) {
     case 'ArrowLeft':
@@ -303,6 +345,30 @@ document.addEventListener('keydown', e => {
 });
 
 restartBtn.addEventListener('click', init);
+
+// ---- Pause menu wiring ----
+resumeBtn.addEventListener('click', () => {
+  if (paused) togglePause();
+});
+
+pmRestartBtn.addEventListener('click', () => {
+  // init() resets paused=false and closes the pause menu
+  init();
+});
+
+toggleControlsBtn.addEventListener('click', () => {
+  const isHidden = pmControls.classList.toggle('hidden');
+  toggleControlsBtn.setAttribute('aria-expanded', String(!isHidden));
+});
+
+startLevelSelect.value = String(startLevel);
+startLevelSelect.addEventListener('change', () => {
+  const n = parseInt(startLevelSelect.value, 10);
+  if (Number.isFinite(n) && n >= MIN_START_LEVEL && n <= MAX_START_LEVEL) {
+    startLevel = n;
+    localStorage.setItem(START_LEVEL_KEY, String(startLevel));
+  }
+});
 
 const themeToggle = document.getElementById('theme-toggle');
 const toggleIcon = themeToggle.querySelector('.toggle-icon');
