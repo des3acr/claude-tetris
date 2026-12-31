@@ -352,7 +352,14 @@ document.addEventListener('keydown', e => {
   updateHUD();
 });
 
-restartBtn.addEventListener('click', init);
+restartBtn.addEventListener('click', () => {
+  // If the name prompt is still visible (qualifying game, name not saved),
+  // auto-save with whatever is typed (sanitizeName falls back to 'ANON').
+  if (gameOver && !nameInputWrap.classList.contains('hidden')) {
+    submitScore();
+  }
+  init();
+});
 
 const themeToggle = document.getElementById('theme-toggle');
 const toggleIcon = themeToggle.querySelector('.toggle-icon');
@@ -495,8 +502,10 @@ function renderHighscores(container, highlightEntry) {
   let bestCombo = stats.bestCombo;
   let maxLines = stats.maxLines;
   for (const e of list) {
-    if ((e.combo ?? 0) > bestCombo) bestCombo = e.combo;
-    if ((e.lines ?? 0) > maxLines) maxLines = e.lines;
+    const c = Number(e.combo) || 0;
+    const l = Number(e.lines) || 0;
+    if (c > bestCombo) bestCombo = c;
+    if (l > maxLines) maxLines = l;
   }
   parts.push(
     '<div class="hs-footer">' +
@@ -507,16 +516,23 @@ function renderHighscores(container, highlightEntry) {
   container.innerHTML = parts.join('');
 }
 
+function todayLocal() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return y + '-' + m + '-' + day;
+}
+
 function submitScore() {
   const entry = {
     name: sanitizeName(nameInput.value),
     score: score,
     lines: lines,
     combo: bestComboInGame,
-    date: new Date().toISOString().slice(0, 10),
+    date: todayLocal(),
   };
   addHighscore(entry);
-  pendingEntry = entry;
   nameInputWrap.classList.add('hidden');
   renderHighscores(highscoresOverlayEl, entry);
   renderHighscores(highscoresStartEl, entry);
