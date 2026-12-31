@@ -2,33 +2,42 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Commands
+## Running the game
 
-Vanilla HTML/CSS/JavaScript with no dependencies, `package.json`, build step, linter or test suite.
+No build step or dependencies. Open directly or serve with any static server:
 
 ```bash
-open index.html                # run directly
-python3 -m http.server 8000    # or serve at http://localhost:8000
-node --check game.js           # syntax check only
+open index.html                  # macOS direct open
+python3 -m http.server 8000      # then visit http://localhost:8000
 ```
-
-Verify behavior changes by playing the game in a browser.
-
-## Language
-
-The README, the in-game strings (`PAUSA`, `Puntuación`, `Reiniciar`, the control hints) and `<html lang>` are in Spanish. Keep new user-facing text in Spanish. The HUD labels (`SCORE`, `LINES`, `LEVEL`, `NEXT`, `CONTROLS`) and `GAME OVER` are in English.
 
 ## Architecture
 
-All game logic is in `game.js`, loaded as a classic script by `index.html`. State lives in module-level globals that `init()` resets; `init()` is used both for first load and for restart.
+Three files, no framework, no bundler:
 
-- **Color index is the shared encoding.** A piece type (1–7) indexes both `PIECES` and `COLORS`, and the same number fills the cells of the piece's matrix and of `board` (`0` = empty). Adding or reordering a piece means updating both arrays and the `* 7` in `randomPiece()`.
-- **Collision is the only movement rule.** Moves, rotation (with horizontal wall kicks in `tryRotate`), gravity, ghost piece and game-over detection all go through `collide(shape, x, y)`.
-- **Lock sequence:** `lockPiece()` runs `merge()`, `clearLines()`, then `spawn()`. `spawn()` calls `endGame()` if the new piece already collides.
-- **Two paths advance the piece:** `loop()` (gravity, via `requestAnimationFrame` and `dropInterval`) and the `keydown` handler. Only the `loop()` path redraws the board, so input shows on the next frame.
-- **HUD is updated explicitly.** Code that changes `score`, `lines` or `level` must end up calling `updateHUD()`.
-- **One overlay, two states.** `#overlay` is shared by pause and game over and is toggled with the `hidden` class.
+- **`index.html`** — DOM structure: `<canvas id="board">` (300×600px) for the playfield, `<canvas id="next-canvas">` (120×120px) for the preview, sidebar HUD (`#score`, `#lines`, `#level`), and a shared overlay `#overlay` for both PAUSE and GAME OVER states.
+- **`style.css`** — Dark/retro arcade theme; uses CSS variables, flexbox, and `backdrop-filter` on overlays.
+- **`game.js`** — All game logic (~305 lines, `'use strict'`, no modules).
 
-## Changing board dimensions
+### game.js internals
 
-`COLS`, `ROWS` and `BLOCK` must match the `width`/`height` of `<canvas id="board">` in `index.html` (`COLS × BLOCK` by `ROWS × BLOCK`). The next-piece preview has its own cell size (`NB` in `drawNext()`) and assumes a 4×4 grid on a 120×120 canvas.
+| Concern | Key identifiers |
+|---|---|
+| Board state | `board` — `ROWS×COLS` matrix; `0` = empty, `1–7` = piece color index |
+| Piece representation | `{ type, shape, x, y }` where `shape` is a 2-D matrix |
+| Rotation | `rotateCW(shape)` — transpose + reverse; `tryRotate()` applies wall kicks `[0,±1,±2]` |
+| Collision | `collide(shape, ox, oy)` — checks bounds and board occupancy |
+| Game loop | `loop(ts)` via `requestAnimationFrame`; `dropAccum` tracks elapsed ms against `dropInterval` |
+| Line clear | `clearLines()` — iterates board bottom-up, splices full rows, prepends empty row |
+| Scoring | `LINE_SCORES = [0,100,300,500,800]` × `level`; hard drop +2/cell, soft drop +1/row |
+| Speed | `dropInterval = max(100, 1000 − (level−1) × 90)` ms; level = `floor(lines/10) + 1` |
+| Ghost piece | `ghostY()` — projects current piece down until collision; drawn at `globalAlpha = 0.2` |
+| State flags | `paused`, `gameOver`, `animId` (RAF handle) |
+
+### Game flow
+
+`init()` → `spawn()` → `requestAnimationFrame(loop)`. Each frame: accumulate dt → auto-drop or `lockPiece()` → `draw()`. `lockPiece()` = `merge()` + `clearLines()` + `spawn()`. If `spawn()` immediately collides → `endGame()`.
+
+## Tunable constants (top of game.js)
+
+`COLS` (10), `ROWS` (20), `BLOCK` (30 px), `COLORS` (array indexed 1–7), `LINE_SCORES`. If you change `COLS`/`ROWS`/`BLOCK`, update the canvas `width`/`height` attributes in `index.html` to match (`COLS×BLOCK` and `ROWS×BLOCK`).
