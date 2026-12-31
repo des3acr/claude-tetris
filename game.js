@@ -4,17 +4,133 @@ const COLS = 10;
 const ROWS = 20;
 const BLOCK = 30;
 
-const COLORS = [
-  null,
-  '#4dd0e1', // I - cyan
-  '#ffd54f', // O - yellow
-  '#ba68c8', // T - purple
-  '#81c784', // S - green
-  '#e57373', // Z - red
-  '#90caf9', // J - pale blue
-  '#ffb74d', // L - orange
-  '#9e9e9e', // N - tuerca (gris metálico)
-];
+// ---- Visual skins ----
+// Each skin has a 9-slot palette (index 0 = null, 1..8 = piece colors) and a
+// drawBlock implementation. The exported drawBlock() below delegates to the
+// active skin so call sites keep the same signature.
+const SKINS = {
+  retro: {
+    label: 'Retro',
+    colors: [
+      null,
+      '#4dd0e1', '#ffd54f', '#ba68c8', '#81c784',
+      '#e57373', '#90caf9', '#ffb74d', '#9e9e9e',
+    ],
+    drawBlock(context, x, y, colorIndex, size, alpha) {
+      const color = this.colors[colorIndex];
+      context.globalAlpha = alpha ?? 1;
+      context.fillStyle = color;
+      context.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
+      context.fillStyle = 'rgba(255,255,255,0.12)';
+      context.fillRect(x * size + 1, y * size + 1, size - 2, 4);
+      context.globalAlpha = 1;
+    },
+  },
+  neon: {
+    label: 'Neon',
+    colors: [
+      null,
+      '#00ffff', '#ffff33', '#ff33ff', '#33ff88',
+      '#ff3366', '#3399ff', '#ff9933', '#f0f0f0',
+    ],
+    drawBlock(context, x, y, colorIndex, size, alpha) {
+      const color = this.colors[colorIndex];
+      const a = alpha ?? 1;
+      context.save();
+      context.globalAlpha = a;
+      context.shadowColor = color;
+      context.shadowBlur = 14;
+      context.strokeStyle = color;
+      context.lineWidth = 2;
+      context.strokeRect(x * size + 3, y * size + 3, size - 6, size - 6);
+      // second pass without shadow for a crisper outline
+      context.shadowBlur = 0;
+      context.strokeRect(x * size + 3, y * size + 3, size - 6, size - 6);
+      // faint inner fill so stacked blocks read as solid
+      context.globalAlpha = a * 0.25;
+      context.fillStyle = color;
+      context.fillRect(x * size + 5, y * size + 5, size - 10, size - 10);
+      context.restore();
+      context.globalAlpha = 1;
+    },
+  },
+  pastel: {
+    label: 'Pastel',
+    colors: [
+      null,
+      '#b2ebf2', '#fff9c4', '#e1bee7', '#c8e6c9',
+      '#ffcdd2', '#bbdefb', '#ffe0b2', '#d7ccc8',
+    ],
+    drawBlock(context, x, y, colorIndex, size, alpha) {
+      const color = this.colors[colorIndex];
+      context.globalAlpha = alpha ?? 1;
+      const px = x * size + 2;
+      const py = y * size + 2;
+      const w = size - 4;
+      const h = size - 4;
+      const r = Math.max(2, Math.min(8, Math.floor(w / 3)));
+      context.fillStyle = color;
+      context.beginPath();
+      context.moveTo(px + r, py);
+      context.lineTo(px + w - r, py);
+      context.quadraticCurveTo(px + w, py, px + w, py + r);
+      context.lineTo(px + w, py + h - r);
+      context.quadraticCurveTo(px + w, py + h, px + w - r, py + h);
+      context.lineTo(px + r, py + h);
+      context.quadraticCurveTo(px, py + h, px, py + h - r);
+      context.lineTo(px, py + r);
+      context.quadraticCurveTo(px, py, px + r, py);
+      context.closePath();
+      context.fill();
+      // soft inner highlight
+      context.fillStyle = 'rgba(255,255,255,0.45)';
+      context.fillRect(px + 3, py + 3, Math.max(0, w - 6), 3);
+      context.globalAlpha = 1;
+    },
+  },
+  pixel: {
+    label: 'Pixel art',
+    colors: [
+      null,
+      '#4dd0e1', '#ffd54f', '#ba68c8', '#81c784',
+      '#e57373', '#90caf9', '#ffb74d', '#9e9e9e',
+    ],
+    drawBlock(context, x, y, colorIndex, size, alpha) {
+      const color = this.colors[colorIndex];
+      context.globalAlpha = alpha ?? 1;
+      const px = x * size;
+      const py = y * size;
+      // solid base
+      context.fillStyle = color;
+      context.fillRect(px, py, size, size);
+      // dark top-left frame
+      context.fillStyle = 'rgba(0,0,0,0.35)';
+      context.fillRect(px, py, size, 2);
+      context.fillRect(px, py, 2, size);
+      // bright bottom-right frame
+      context.fillStyle = 'rgba(255,255,255,0.3)';
+      context.fillRect(px + size - 2, py + 2, 2, size - 2);
+      context.fillRect(px + 2, py + size - 2, size - 2, 2);
+      // checkered pixel-art texture
+      context.fillStyle = 'rgba(0,0,0,0.22)';
+      const cell = Math.max(3, Math.floor(size / 8));
+      for (let i = cell; i < size - cell; i += cell * 2) {
+        for (let j = cell; j < size - cell; j += cell * 2) {
+          context.fillRect(px + i, py + j, cell, cell);
+        }
+      }
+      context.fillStyle = 'rgba(255,255,255,0.18)';
+      for (let i = cell * 2; i < size - cell; i += cell * 2) {
+        for (let j = cell * 2; j < size - cell; j += cell * 2) {
+          context.fillRect(px + i, py + j, cell, cell);
+        }
+      }
+      context.globalAlpha = 1;
+    },
+  },
+};
+
+let activeSkin = SKINS.retro;
 
 const PIECES = [
   null,
@@ -160,14 +276,7 @@ function updateHUD() {
 
 function drawBlock(context, x, y, colorIndex, size, alpha) {
   if (!colorIndex) return;
-  const color = COLORS[colorIndex];
-  context.globalAlpha = alpha ?? 1;
-  context.fillStyle = color;
-  context.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
-  // highlight
-  context.fillStyle = 'rgba(255,255,255,0.12)';
-  context.fillRect(x * size + 1, y * size + 1, size - 2, 4);
-  context.globalAlpha = 1;
+  activeSkin.drawBlock(context, x, y, colorIndex, size, alpha);
 }
 
 function drawGrid() {
@@ -327,6 +436,31 @@ themeToggle.addEventListener('click', () => {
   const isLight = !document.body.classList.contains('light-mode');
   applyTheme(isLight);
   localStorage.setItem('tetris-theme', isLight ? 'light' : 'dark');
+});
+
+// ---- Skin selector ----
+const skinSelect = document.getElementById('skin-select');
+
+function applySkin(key) {
+  if (!SKINS[key]) key = 'retro';
+  activeSkin = SKINS[key];
+  for (const k of Object.keys(SKINS)) {
+    document.body.classList.toggle('skin-' + k, k === key);
+  }
+  // Redraw immediately so the change is visible without reload.
+  if (board && current) draw();
+  if (next) drawNext();
+}
+
+const savedSkin = localStorage.getItem('tetris-skin') || 'retro';
+const initialSkin = SKINS[savedSkin] ? savedSkin : 'retro';
+skinSelect.value = initialSkin;
+applySkin(initialSkin);
+
+skinSelect.addEventListener('change', e => {
+  const key = e.target.value;
+  applySkin(key);
+  localStorage.setItem('tetris-skin', key);
 });
 
 init();
