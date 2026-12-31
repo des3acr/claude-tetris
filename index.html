@@ -52,7 +52,32 @@
       <div class="overlay-box">
         <p id="overlay-title">GAME OVER</p>
         <p id="overlay-score"></p>
-        <button id="restart-btn">Reiniciar</button>
+        <div id="highscores-panel" class="highscores-panel">
+          <div id="name-input-wrap" class="name-input-wrap hidden">
+            <p class="hs-prompt">¡Entraste en el top 5!</p>
+            <div class="name-input-row">
+              <input id="name-input" type="text" maxlength="12" placeholder="Tu nombre" autocomplete="off" />
+              <button id="save-score-btn">Guardar</button>
+            </div>
+          </div>
+          <div id="highscores-overlay-list" class="highscores-list"></div>
+        </div>
+        <div class="overlay-buttons">
+          <button id="restart-btn">Reiniciar</button>
+          <button id="reset-overlay-btn" class="secondary-btn">Resetear records</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="start-screen" class="overlay start-overlay">
+      <div class="overlay-box start-overlay-box">
+        <p id="start-title">¡BIENVENIDO!</p>
+        <p id="start-subtitle">Tabla de records</p>
+        <div id="highscores-start" class="highscores-list"></div>
+        <div class="overlay-buttons">
+          <button id="start-btn">Empezar</button>
+          <button id="reset-start-btn" class="secondary-btn">Resetear records</button>
+        </div>
       </div>
     </div>
   </div>
